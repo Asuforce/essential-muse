@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Essential Muse</string>
+    <string name="service_label">Essential Muse</string>
+    <string name="service_description">Launches Muse voice input on Nothing Phone Essential Key double-click.</string>
+    <string name="status_enabled">Service: Enabled</string>
+    <string name="status_disabled">Service: Disabled</string>
+    <string name="last_key_format">Last key: %1$s</string>
+    <string name="key_none">None</string>
+    <string name="action_open_accessibility">Accessibility Settings</string>
+    <string name="action_test_voice">Test Voice Input</string>
+</resources>

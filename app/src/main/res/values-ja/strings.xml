@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Essential Muse</string>
+    <string name="service_label">Essential Muse</string>
+    <string name="service_description">Nothing Phone の Essential Key ダブルクリックで Muse の音声入力を起動します。</string>
+    <string name="status_enabled">サービス: 有効</string>
+    <string name="status_disabled">サービス: 無効</string>
+    <string name="last_key_format">最終キー: %1$s</string>
+    <string name="key_none">未検知</string>
+    <string name="action_open_accessibility">アクセシビリティ設定</string>
+    <string name="action_test_voice">音声入力をテスト</string>
+</resources>
