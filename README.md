@@ -29,6 +29,8 @@ app/src/main/
 │   ├── EssentialMuseService.kt                         # scanCode=250 ダブルクリック検知と Muse UI 操作
 │   └── MainActivity.kt                                 # 有効状態の確認・設定画面遷移・テスト実行
 └── res/
+    ├── drawable/                                       # アプリアイコン用 Vector Drawable（背景・前景・モノクロ）
+    ├── mipmap-anydpi/                                  # Adaptive Icon 定義（通常・丸型）
     ├── values/strings.xml                              # 英語リソース
     ├── values-ja/strings.xml                           # 日本語リソース
     └── xml/essential_muse_accessibility.xml            # キーイベント購読と Muse 限定イベント設定
