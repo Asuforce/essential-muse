@@ -1,0 +1,140 @@
+name: Release APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify signing secrets are configured
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              missing="${missing} ${name}"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Actions secrets:${missing}. Refusing to publish an unsigned or debug-signed APK."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compute version metadata
+        id: version
+        run: |
+          version_code="${GITHUB_RUN_NUMBER}"
+          short_sha="$(git rev-parse --short=7 HEAD)"
+          build_date="$(date -u +%Y.%m.%d)"
+          version_name="${build_date}.${version_code}-${short_sha}"
+          tag="v${version_name}"
+          {
+            echo "version_code=${version_code}"
+            echo "version_name=${version_name}"
+            echo "tag=${tag}"
+          } >> "$GITHUB_OUTPUT"
+          echo "versionCode=${version_code}, versionName=${version_name}, tag=${tag}"
+
+      - name: Decode release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          keystore_path="${RUNNER_TEMP}/release.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore_path"
+          if [ ! -s "$keystore_path" ]; then
+            echo "::error::Decoded release keystore is empty."
+            exit 1
+          fi
+
+      - name: Build signed release APK
+        env:
+          RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease \
+            -PversionCode="${{ steps.version.outputs.version_code }}" \
+            -PversionName="${{ steps.version.outputs.version_name }}" \
+            --no-daemon
+
+      - name: Verify signature and stage single APK asset
+        id: asset
+        run: |
+          apk_src="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$apk_src" ]; then
+            echo "::error::Signed release APK not found at ${apk_src}."
+            exit 1
+          fi
+          apksigner="$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$apksigner" ] || [ ! -x "$apksigner" ]; then
+            echo "::error::apksigner not found under ${ANDROID_HOME}/build-tools."
+            exit 1
+          fi
+          cert_info="$("$apksigner" verify --print-certs "$apk_src")"
+          echo "$cert_info"
+          if printf '%s\n' "$cert_info" | grep -q "CN=Android Debug"; then
+            echo "::error::APK is signed with the debug certificate. Refusing to publish."
+            exit 1
+          fi
+          asset_dir="${RUNNER_TEMP}/release-assets"
+          rm -rf "$asset_dir"
+          mkdir -p "$asset_dir"
+          asset_name="essential-muse-${{ steps.version.outputs.version_name }}.apk"
+          cp "$apk_src" "${asset_dir}/${asset_name}"
+          apk_count="$(find "$asset_dir" -maxdepth 1 -type f -name '*.apk' | wc -l)"
+          if [ "$apk_count" -ne 1 ]; then
+            echo "::error::Expected exactly 1 APK asset, found ${apk_count}."
+            exit 1
+          fi
+          echo "asset_path=${asset_dir}/${asset_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.jks"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ASSET_PATH: ${{ steps.asset.outputs.asset_path }}
+        run: |
+          gh release create "$TAG" "$ASSET_PATH" \
+            --target "$GITHUB_SHA" \
+            --title "Essential Muse ${VERSION_NAME}" \
+            --notes "Signed release build for Obtainium.
+
+          - versionName: \`${VERSION_NAME}\`
+          - versionCode: \`${VERSION_CODE}\`
+          - commit: \`${GITHUB_SHA}\`"
