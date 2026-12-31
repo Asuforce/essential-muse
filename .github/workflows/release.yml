@@ -14,9 +14,12 @@ concurrency:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Verify signing secrets are configured
         env:
@@ -92,9 +95,9 @@ jobs:
             echo "::error::Signed release APK not found at ${apk_src}."
             exit 1
           fi
-          apksigner="${ANDROID_HOME}/build-tools/37.0.0/apksigner"
-          if [ ! -x "$apksigner" ]; then
-            echo "::error::apksigner not found at ${apksigner}."
+          apksigner="$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$apksigner" ] || [ ! -x "$apksigner" ]; then
+            echo "::error::apksigner not found under ${ANDROID_HOME}/build-tools."
             exit 1
           fi
           cert_info="$("$apksigner" verify --print-certs "$apk_src")"
