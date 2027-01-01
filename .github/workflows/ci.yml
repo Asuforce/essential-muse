@@ -11,20 +11,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  docs_gate:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docs-gate.yml
   build:
+    needs: docs_gate
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
 
       - uses: actions/setup-java@v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Accept Android SDK licenses
+        if: needs.docs_gate.outputs.docs_only != 'true'
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - uses: gradle/actions/setup-gradle@v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
 
       - name: Build & Lint
+        if: needs.docs_gate.outputs.docs_only != 'true'
         run: ./gradlew assembleDebug lintDebug --no-daemon
+
+      - name: Skip checks for documentation changes
+        if: needs.docs_gate.outputs.docs_only == 'true'
+        run: echo "Only allowlisted documentation changed."

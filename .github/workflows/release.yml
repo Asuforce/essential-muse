@@ -10,11 +10,19 @@ permissions:
 
 concurrency:
   group: release-apk
+  # Keep pending releases when a docs-only push enters the queue.
+  queue: max
   cancel-in-progress: false
 
 jobs:
+  docs_gate:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docs-gate.yml
   release:
-    if: github.ref == 'refs/heads/main'
+    needs: docs_gate
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.docs_gate.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
